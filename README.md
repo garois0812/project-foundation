@@ -38,6 +38,12 @@ python3 skills/initialize-project/scripts/initialize-project.py \
 
 生成先には [共通開発規約](CONTRIBUTING.md)、EditorConfig、gitignore、プロジェクト用の README と AGENTS.md、リポジトリ用の2つの Skill が入ります。作成済みの UTF-8 文書を使う場合は `--readme-file PATH` と `--agents-file PATH` で指定できます。省略した文書には採用元のテンプレートを使用します。
 
+## ライセンス
+
+Project Foundation は [MIT License](LICENSE) で配布します。採用元のコミットに `LICENSE` が含まれる場合、初期化 CLI はその内容を生成先の `LICENSE.foundation` にコピーします。生成先プロジェクト固有のコードや文書には、別途 `LICENSE` で配布条件を定められます。
+
+Foundation 由来の共通開発規約、設定、テンプレート由来の文書、Skill を再配布する場合は、著作権表示とライセンス本文を含む `LICENSE.foundation` を同梱してください。ライセンス追加前のコミットからも初期化でき、その場合は `LICENSE.foundation` が生成されません。
+
 ## Codex から使う
 
 `develop-feature` と `release-version` は各リポジトリの `.agents/skills/` に配置します。既存プロジェクトで同名の Skill を使っている場合は、現在の Skill を利用してください。
@@ -67,7 +73,13 @@ Foundation のチェックアウトで実行します。テストは一時ディ
 python3 -B -m unittest discover -s tests -v
 ```
 
-ローカル初期化は macOS arm64 で Python 3.11.13 と Git 2.32.0、および Python 3.15.2 と Git 2.56.1 の組み合わせを検証済みです。Linux と、GitHub 上でのリポジトリ作成・初回 push の実地検証は未実施です。
+ローカル初期化は macOS arm64 で Python 3.11.13 と Git 2.32.0、および Python 3.15.2 と Git 2.56.1 の組み合わせを検証済みです。
+
+### Foundation Sandbox での実地検証
+
+Foundation コミット `abd056db9265ca3f6d382a2f5d0e2de2e6630b46` を使い、Codex が `initialize-project` Skill を認識して呼び出せることを確認しました。初回コミット作成後に中断した工程から再開し、承認済みのコミットを再利用して、GitHub の Private リポジトリ作成、SSH URL の `origin` への登録、SSH 経由の初回 push、リモート `main` のコミット SHA の照合まで確認しました。
+
+Linux での実行、Public リポジトリの作成、GitHub Release の公開は実地検証を行っていません。
 
 ## 採用版の確認と更新
 
@@ -75,7 +87,7 @@ python3 -B -m unittest discover -s tests -v
 
 ```sh
 installed=$(cat /absolute/path/to/my-project/.foundation-version)
-git diff "$installed" NEW_REF -- CONTRIBUTING.md .editorconfig .gitignore templates/project .agents/skills
+git diff "$installed" NEW_REF -- LICENSE CONTRIBUTING.md .editorconfig .gitignore templates/project .agents/skills
 ```
 
-更新候補は空の別ディレクトリに初期化し、導入先と比較します。導入先のプロジェクト固有の変更を保ちながら共通部分をレビューして反映し、その更新に使った完全な SHA を `.foundation-version` に記録します。
+更新候補は空の別ディレクトリに初期化し、導入先と比較します。導入先のプロジェクト固有の変更を保ちながら共通部分をレビューして反映し、更新候補に `LICENSE.foundation` がある場合は Foundation 由来の配布物とともに反映します。その更新に使った完全な SHA を `.foundation-version` に記録します。

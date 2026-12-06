@@ -21,6 +21,7 @@ DISTRIBUTION = {
     ".gitignore": ".gitignore",
     ".agents/skills/develop-feature/SKILL.md": ".agents/skills/develop-feature/SKILL.md",
     ".agents/skills/release-version/SKILL.md": ".agents/skills/release-version/SKILL.md",
+    "LICENSE": "LICENSE.foundation",
 }
 GIT_ENV = {
     **{key: value for key, value in os.environ.items() if not key.startswith("GIT_")},
@@ -54,15 +55,18 @@ class InitializeProjectTests(unittest.TestCase):
             shutil.copyfile(ROOT / relative, path)
         git(self.foundation, "init", "--initial-branch=main", "--template=")
         git(self.foundation, "add", "--", *DISTRIBUTION)
-        tree = git(self.foundation, "write-tree").decode().strip()
-        self.sha = git(self.foundation, "commit-tree", tree, "-m", "Fixture").decode().strip()
+        self.sha = self.commit_staged_snapshot()
         git(self.foundation, "update-ref", "refs/heads/main", self.sha)
         self.destination = self.workspace / "new project"
-        self.command = [sys.executable, str(self.foundation / SCRIPT), "--ref", "main"]
+        self.command = [sys.executable, str(self.foundation / SCRIPT)]
 
-    def initialize(self, *args, destination=None, env=None):
+    def commit_staged_snapshot(self):
+        tree = git(self.foundation, "write-tree").decode().strip()
+        return git(self.foundation, "commit-tree", tree, "-m", "Fixture").decode().strip()
+
+    def initialize(self, *args, destination=None, env=None, ref="main"):
         return subprocess.run(
-            [*self.command, *args, str(destination or self.destination)],
+            [*self.command, "--ref", ref, *args, str(destination or self.destination)],
             cwd=self.workspace, env=env or GIT_ENV, capture_output=True,
             text=True, timeout=20,
         )
@@ -75,6 +79,7 @@ class InitializeProjectTests(unittest.TestCase):
 
     def test_new_destination_uses_committed_content_and_sha(self):
         (self.foundation / "CONTRIBUTING.md").write_bytes(b"uncommitted changes\n")
+        (self.foundation / "LICENSE").write_bytes(b"uncommitted license\n")
         result = self.initialize()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assert_initialized()
@@ -85,6 +90,28 @@ class InitializeProjectTests(unittest.TestCase):
                     git(self.foundation, "show", f"{self.sha}:{source}"),
                 )
         self.assertFalse((self.destination / ".git").exists())
+        self.assertFalse((self.destination / "LICENSE").exists())
+
+    def test_older_snapshot_without_license_is_supported(self):
+        git(self.foundation, "update-index", "--force-remove", "LICENSE")
+        old_sha = self.commit_staged_snapshot()
+        result = self.initialize(ref=old_sha)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            (self.destination / ".foundation-version").read_text(encoding="ascii"),
+            old_sha + "\n",
+        )
+        self.assertFalse((self.destination / "LICENSE.foundation").exists())
+        self.assertFalse((self.destination / "LICENSE").exists())
+        self.assertTrue((self.destination / "CONTRIBUTING.md").is_file())
+
+    def test_rejects_license_symlink_in_snapshot(self):
+        blob = git(self.foundation, "rev-parse", f"{self.sha}:LICENSE").decode().strip()
+        git(self.foundation, "update-index", "--cacheinfo", f"120000,{blob},LICENSE")
+        result = self.initialize(ref=self.commit_staged_snapshot())
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("LICENSE must be a regular file", result.stderr)
+        self.assertFalse(self.destination.exists())
 
     def test_existing_empty_destination_with_git(self):
         self.destination.mkdir()
@@ -109,6 +136,10 @@ class InitializeProjectTests(unittest.TestCase):
             "# 新規プロジェクト\n\n目的と設計原則\n".encode("utf-8"),
         )
         self.assertEqual((self.destination / "AGENTS.md").read_bytes(), agents.read_bytes())
+        self.assertEqual(
+            (self.destination / "LICENSE.foundation").read_bytes(),
+            git(self.foundation, "show", f"{self.sha}:LICENSE"),
+        )
         self.assertEqual(
             (self.destination / "CONTRIBUTING.md").read_bytes(),
             git(self.foundation, "show", f"{self.sha}:CONTRIBUTING.md"),
@@ -140,10 +171,13 @@ class InitializeProjectTests(unittest.TestCase):
         self.destination.mkdir()
         existing = self.destination / "README.md"
         existing.write_bytes(b"existing\n")
+        license_file = self.destination / "LICENSE"
+        license_file.write_bytes(b"project license\n")
         result = self.initialize("--git")
         self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(list(self.destination.iterdir()), [existing])
+        self.assertEqual(set(self.destination.iterdir()), {existing, license_file})
         self.assertEqual(existing.read_bytes(), b"existing\n")
+        self.assertEqual(license_file.read_bytes(), b"project license\n")
 
     def test_rejects_destination_and_parent_symlinks(self):
         real = self.workspace / "real"
