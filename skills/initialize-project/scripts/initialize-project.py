@@ -47,14 +47,18 @@ def snapshot(ref):
     sha = git(
         FOUNDATION, "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}"
     ).decode("ascii").strip()
-    entries = git(FOUNDATION, "ls-tree", "-r", "-z", sha, "--", *FILES)
+    sources = {**FILES, "LICENSE": "LICENSE.foundation"}
+    entries = git(FOUNDATION, "ls-tree", "-r", "-t", "-z", sha, "--", *sources)
     blobs = {}
     for entry in entries.split(b"\0"):
         if entry:
-            metadata, source = entry.split(b"\t", 1)
+            metadata, path = entry.split(b"\t", 1)
+            source = path.decode("utf-8")
             mode, kind, oid = metadata.split()
             if kind == b"blob" and mode in (b"100644", b"100755"):
-                blobs[source.decode("utf-8")] = oid.decode("ascii")
+                blobs[source] = oid.decode("ascii")
+            elif source == "LICENSE":
+                raise ValueError(f"{sha}: LICENSE must be a regular file")
 
     missing = FILES.keys() - blobs.keys()
     if missing:
@@ -62,7 +66,8 @@ def snapshot(ref):
 
     files = {
         destination: git(FOUNDATION, "cat-file", "blob", blobs[source])
-        for source, destination in FILES.items()
+        for source, destination in sources.items()
+        if source in blobs
     }
     files[".foundation-version"] = f"{sha}\n".encode("ascii")
     return sha, files
