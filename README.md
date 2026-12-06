@@ -27,7 +27,7 @@ A reusable foundation for consistent and automated software development.
 
 ## 初期化
 
-macOS または Linux で Python 3 と Git 2.28 以降を使います。Foundation のチェックアウトから次のコマンドを実行します。`--ref` には配布ファイルを含むコミット SHA、タグ、ブランチを指定します。
+ローカル初期化は macOS または Linux を対象とし、Python 3.11 と Git 2.32 以降が必要です。Foundation のチェックアウトから次のコマンドを実行します。`--ref` には配布ファイルを含むコミット SHA、タグ、ブランチを指定します。
 
 ```sh
 python3 skills/initialize-project/scripts/initialize-project.py \
@@ -36,7 +36,7 @@ python3 skills/initialize-project/scripts/initialize-project.py \
 
 出力先の親ディレクトリは事前に用意してください。出力先には存在しないディレクトリか空のディレクトリを指定します。ファイル一式の準備後に出力先を一度に配置するため、空のディレクトリを指定した場合は同じパーミッションのディレクトリに置き換わります。新規ディレクトリのパーミッションは `0700` です。シンボリックリンクを含むパスには `pwd -P` で確認した実体パスを使ってください。`--git` を付けるとローカルの Git リポジトリを `main` ブランチで初期化します。
 
-生成先には [共通開発規約](CONTRIBUTING.md)、EditorConfig、gitignore、プロジェクト用の README と AGENTS.md、リポジトリ用の2つの Skill が入ります。README と AGENTS.md にプロジェクト固有の内容を記入してください。生成先の開発・リリース手順は生成先にそろいます。
+生成先には [共通開発規約](CONTRIBUTING.md)、EditorConfig、gitignore、プロジェクト用の README と AGENTS.md、リポジトリ用の2つの Skill が入ります。作成済みの UTF-8 文書を使う場合は `--readme-file PATH` と `--agents-file PATH` で指定できます。省略した文書には採用元のテンプレートを使用します。
 
 ## Codex から使う
 
@@ -52,6 +52,22 @@ if [ ! -e "$link" ] && [ ! -L "$link" ]; then
   ln -s "$foundation/skills/initialize-project" "$link"
 fi
 ```
+
+Skill を利用できる Codex セッションでは、たとえば次のように依頼すると初期化を始められます。
+
+> $initialize-project を使って、プロジェクト名は Reading Log、目的は読んだ本と感想を記録すること、GitHub の公開範囲は Private で立ち上げて。
+
+Skill が設計原則、出力先、Foundation の採用版、GitHub の作成先を補い、必要な情報を確認します。初回コミットの対象ファイル、作成先、公開範囲を提示した後、承認を得て初回コミットから GitHub への push まで進めます。公開範囲を省略した場合は Private が既定です。Public には明示承認が必要です。
+
+## 回帰テスト
+
+Foundation のチェックアウトで実行します。テストは一時ディレクトリにローカルの Git リポジトリを用意します。
+
+```sh
+python3 -B -m unittest discover -s tests -v
+```
+
+ローカル初期化は macOS arm64 で Python 3.11.13 と Git 2.32.0、および Python 3.15.2 と Git 2.56.1 の組み合わせを検証済みです。Linux と、GitHub 上でのリポジトリ作成・初回 push の実地検証は未実施です。
 
 ## 採用版の確認と更新
 
