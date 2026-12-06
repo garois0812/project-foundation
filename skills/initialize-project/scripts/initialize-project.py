@@ -4,9 +4,11 @@
 import argparse
 import os
 from pathlib import Path
+import re
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 
 
@@ -26,11 +28,19 @@ DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 def git(directory, *args):
     # Inherited Git routing variables must never select a different repository.
     env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
-    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_NO_REPLACE_OBJECTS="1")
     result = subprocess.run(
         ["git", *args], cwd=directory, env=env, capture_output=True, check=True
     )
     return result.stdout
+
+
+def check_versions():
+    if sys.version_info < (3, 11):
+        raise ValueError("Python 3.11 or newer is required")
+    version = re.match(rb"git version (\d+)\.(\d+)", git(FOUNDATION, "--version"))
+    if version is None or tuple(map(int, version.groups())) < (2, 32):
+        raise ValueError("Git 2.32 or newer is required")
 
 
 def snapshot(ref):
@@ -56,6 +66,15 @@ def snapshot(ref):
     }
     files[".foundation-version"] = f"{sha}\n".encode("ascii")
     return sha, files
+
+
+def project_document(path):
+    document = path.read_text(encoding="utf-8")
+    if not document.strip():
+        raise ValueError(f"Project document is empty: {path}")
+    if not document.endswith("\n"):
+        document += "\n"
+    return document.encode("utf-8")
 
 
 def enter_parent(parent):
@@ -119,18 +138,23 @@ def main():
     parser.add_argument("destination", type=Path)
     parser.add_argument("--ref", required=True, help="Foundation commit, tag, or branch")
     parser.add_argument("--git", action="store_true", help="initialize local Git on main")
+    parser.add_argument("--readme-file", type=Path, help="project-specific UTF-8 README")
+    parser.add_argument("--agents-file", type=Path, help="project-specific UTF-8 AGENTS.md")
     args = parser.parse_args()
 
-    destination = args.destination.expanduser().absolute()
-    if not destination.name or ".." in destination.parts:
-        parser.error("destination must name a directory and cannot contain '..'")
-
     try:
+        destination = args.destination.expanduser().absolute()
+        if not destination.name or ".." in destination.parts:
+            parser.error("destination must name a directory and cannot contain '..'")
+        check_versions()
         sha, files = snapshot(args.ref)
+        for name, path in (("README.md", args.readme_file), ("AGENTS.md", args.agents_file)):
+            if path is not None:
+                files[name] = project_document(path.expanduser())
         publish(destination, files, args.git)
     except subprocess.CalledProcessError as error:
         parser.exit(1, f"Git failed: {error.stderr.decode(errors='replace').strip()}\n")
-    except (OSError, ValueError) as error:
+    except (OSError, RuntimeError, ValueError) as error:
         parser.exit(1, f"Initialization failed: {error}\n")
 
     print(f"Initialized {destination} from Foundation {sha}")
